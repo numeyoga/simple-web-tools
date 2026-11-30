@@ -27,7 +27,7 @@
     "@simple-web-tools/dom": "*",
     "@simple-web-tools/i18n": "*",
     "@simple-web-tools/suite": "*",
-    "dompurify": "3.4.17",
+    "dompurify": "3.4.18",
     "highlight.js": "^11.12.0",
     "marked": "^18.2.1",
     "mermaid": "12.3.0",
