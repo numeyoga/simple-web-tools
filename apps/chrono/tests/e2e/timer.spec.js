@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { createProject, openApp } from './support.js';
+import { createProject, FROZEN_NOW, openApp } from './support.js';
 
 test('timer: start from the quick add, pause, resume, stop', async ({ page }) => {
   const { errors } = await openApp(page, { clock: true });
@@ -30,5 +30,60 @@ test('timer: start from the quick add, pause, resume, stop', async ({ page }) =>
   await expect(row.first()).toBeVisible();
   await expect(page.getByRole('main').getByText('00:05').first()).toBeVisible();
 
+  expect(errors).toEqual([]);
+});
+
+/**
+ * Makes the page believe its tab is hidden or visible again (the browser under test always
+ * shows it), and fires the event the app listens to.
+ * @param {import('@playwright/test').Page} page
+ * @param {'hidden' | 'visible'} state
+ */
+async function setTabVisibility(page, state) {
+  await page.evaluate((next) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => next });
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => next === 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, state);
+}
+
+/**
+ * Starts a timer with the clock stopped at 10:00:30: the installed clock otherwise keeps flowing
+ * in real time, and the figures of the tests would drift. From here on, time only moves with
+ * `page.clock.runFor`.
+ * @param {import('@playwright/test').Page} page
+ */
+async function startFrozenTimer(page) {
+  const { errors } = await openApp(page, { clock: true });
+  await createProject(page, 'Alpha');
+  await page.clock.pauseAt(new Date(FROZEN_NOW.getTime() + 30_000));
+  const timers = page.getByRole('main').getByRole('region', { name: 'Chronos' });
+  await timers.getByRole('button', { name: 'Démarrer un chrono' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Ajouter un chrono' });
+  await dialog.getByRole('textbox', { name: 'Sur quoi as-tu travaillé ?' }).fill('Rédaction');
+  await dialog.getByRole('button', { name: 'Démarrer', exact: true }).click();
+  return { errors, elapsed: timers.locator('.ch-kpi--md') };
+}
+
+test('a hidden tab runs no clock and draws nothing, and catches up when it is visible again', async ({
+  page,
+}) => {
+  const { errors, elapsed } = await startFrozenTimer(page);
+  await page.clock.runFor('00:03');
+  await expect(elapsed).toHaveText('00:00:03');
+  await page.evaluate(() => {
+    document.querySelector('[data-role="timeline-scroll"]')?.setAttribute('data-mark', 'kept');
+  });
+
+  await setTabVisibility(page, 'hidden');
+  await page.clock.runFor('10:00');
+
+  // Nothing ran in the hidden tab: the chart is the same node and the timer shows the old figure.
+  await expect(page.locator('[data-role="timeline-scroll"][data-mark="kept"]')).toHaveCount(1);
+  await expect(elapsed).toHaveText('00:00:03');
+
+  await setTabVisibility(page, 'visible');
+
+  await expect(elapsed).toHaveText('00:10:03');
   expect(errors).toEqual([]);
 });

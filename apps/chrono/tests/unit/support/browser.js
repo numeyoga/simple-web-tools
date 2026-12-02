@@ -169,6 +169,51 @@ export function installBrowser({ indexedDB = true, now } = {}) {
   };
 }
 
+/**
+ * A minimal `document` for the code that follows the visibility of the tab. Without it, a test
+ * runs as in a visible tab (the store guards on `typeof document`). Undone by uninstallBrowser().
+ * @param {'visible' | 'hidden'} [visibilityState] state of the tab when the test starts
+ */
+export function installDocument(visibilityState = 'visible') {
+  /** @type {Map<string, ((e: any) => void)[]>} */
+  const listeners = new Map();
+  const doc = {
+    visibilityState,
+    addEventListener: (/** @type {string} */ type, /** @type {any} */ fn) => {
+      listeners.set(type, [...(listeners.get(type) ?? []), fn]);
+    },
+  };
+  vi.stubGlobal('document', doc);
+  /** @param {'visible' | 'hidden'} next */
+  const setVisibility = (next) => {
+    doc.visibilityState = next;
+    (listeners.get('visibilitychange') ?? []).forEach((fn) => fn({ type: 'visibilitychange' }));
+  };
+  return { hide: () => setVisibility('hidden'), show: () => setVisibility('visible') };
+}
+
+/**
+ * Makes the faked setInterval hand out ids and tracks which intervals are still running.
+ * @returns {Map<number, () => void>} the running intervals: id -> callback
+ */
+export function trackIntervals() {
+  /** @type {Map<number, () => void>} */
+  const running = new Map();
+  let next = 1;
+  vi.mocked(setInterval).mockImplementation(
+    /** @type {any} */ (
+      (/** @type {() => void} */ fn) => {
+        running.set(next, fn);
+        return next++;
+      }
+    ),
+  );
+  vi.spyOn(globalThis, 'clearInterval').mockImplementation(
+    /** @type {any} */ ((/** @type {number} */ id) => running.delete(id)),
+  );
+  return running;
+}
+
 /** Undoes installBrowser() and closes the shared IndexedDB connection of the adapters. */
 export async function uninstallBrowser() {
   await closeDatabase();

@@ -1,6 +1,12 @@
 // Application store. Holds the state, calls the pure domain rules of `src/core`, persists
 // (debounced) to IndexedDB, emits onState / onTick and owns the one-second timer.
 //
+// A tab that is not on screen uses no resources: the one-second timer does not exist while the
+// tab is hidden (a hidden tab draws no frame, so the DOM rebuilt on each tick piled up in memory),
+// and a read-only tab does not re-read the database for the writer's changes, it only remembers
+// them. When the tab is visible again it reloads once if needed, emits one tick at once and
+// restarts the timer. Nothing is lost: durations derive from timestamps, not from counted ticks.
+//
 // Single-writer model (decision 0004): the tab that holds the Web Lock `chrono-write-lock` writes;
 // every other tab is read-only. Its actions are refused (see `onRefused`), it re-reads the
 // database when the writer announces a change on the workspace channel, and it becomes the
@@ -74,6 +80,24 @@ export function createStore() {
       }
     });
   }
+
+  // Without a document (unit tests) the tab counts as visible.
+  const isHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
+
+  /** @type {ReturnType<typeof setInterval> | null} */
+  let tickTimer = null;
+  /** Starts the one-second timer; never two at once, none in a hidden tab or before the load. */
+  function startClock() {
+    if (tickTimer !== null || !state.loaded || isHidden()) return;
+    tickTimer = setInterval(emitTick, 1000);
+  }
+  function stopClock() {
+    if (tickTimer === null) return;
+    clearInterval(tickTimer);
+    tickTimer = null;
+  }
+  /** The writer announced a change while this read-only tab was hidden: not read yet. */
+  let stale = false;
 
   /** @param {CollectionName} which */
   function scheduleSave(which) {
@@ -150,7 +174,15 @@ export function createStore() {
   window.addEventListener('pagehide', flushNow);
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') flushNow();
+      if (isHidden()) {
+        flushNow();
+        stopClock();
+        return;
+      }
+      if (!state.loaded) return; // init starts the clock once it is done
+      startClock();
+      if (stale) void reloadFromStorage().then(emitTick);
+      else emitTick();
     });
   }
 
@@ -173,6 +205,7 @@ export function createStore() {
   // The writer announced a change: a read-only tab re-reads the database.
   async function reloadFromStorage() {
     if (!state.loaded || !state.readOnly) return;
+    stale = false;
     await readDatabase();
     emitState();
   }
@@ -196,6 +229,7 @@ export function createStore() {
     cancelLockWait = () => {};
     // Read first: the tab must not act on a state older than the former writer's last write.
     const migrated = await readDatabase();
+    stale = false;
     state.readOnly = false;
     if (migrated) scheduleSave('todos');
     emitState();
@@ -233,7 +267,9 @@ export function createStore() {
     if (typeof BroadcastChannel !== 'undefined') {
       channel = new BroadcastChannel(channelName(wsActiveId()));
       channel.onmessage = () => {
-        reloadFromStorage();
+        // A hidden tab draws nothing: it reloads once when it is visible again.
+        if (isHidden()) stale = state.loaded && state.readOnly;
+        else void reloadFromStorage();
       };
     }
     if (state.readOnly) {
@@ -248,7 +284,7 @@ export function createStore() {
     // After state.loaded: scheduleSave writes nothing before.
     if (migrated) scheduleSave('todos');
     emitState();
-    setInterval(emitTick, 1000);
+    startClock();
   }
 
   window.addEventListener('pagehide', (event) => {
