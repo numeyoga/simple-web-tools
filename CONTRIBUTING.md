@@ -41,6 +41,9 @@ npm run verify
 npm run test:e2e
 ```
 
+Both must pass locally. CI runs the checks of `npm run verify` but **not** the browser tests, which
+take too long there: nothing else catches a broken journey before `main` is deployed.
+
 Pull requests also run the [automated security checks](docs/decisions/0007-supply-chain-security.md):
 dependency audit and review, CodeQL and a workflow audit. A new dependency needs a license
 compatible with MIT and a reason in the app's README.

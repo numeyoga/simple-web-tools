@@ -315,8 +315,8 @@ npm run verify                       # from the root: typecheck, lint, format, t
 
 ## Deployment
 
-Chrono is part of the Simple Web Tools monorepo. GitHub Actions runs `npm run verify` and the
-Playwright tests on every pull request; `main` is published to GitHub Pages (`npm run site`, which
+Chrono is part of the Simple Web Tools monorepo. GitHub Actions runs the checks of
+`npm run verify` on every pull request; the Playwright tests run locally before a push. `main` is published to GitHub Pages (`npm run site`, which
 copies `dist/` to `_site/chrono/`).
 
 ## Keyboard shortcuts
