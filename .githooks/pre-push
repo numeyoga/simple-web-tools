@@ -54,8 +54,9 @@ for sha in "${commits[@]}"; do
   fi
   log=$tmp/e2e.log
   if ! npm run test:e2e >"$log" 2>&1; then
-    # Every app runs, so the failure may be far from the end: drop the lines of the passed tests.
-    grep -vE '^ +(✓|-) ' "$log" | head -n 150 >&2 || true
+    # Every app runs, so the failure may be far from the end: drop the passed tests and
+    # the built files.
+    grep -vE '^ +(✓|-) |^dist/|^$' "$log" | head -n 150 >&2 || true
     fail "the browser tests failed; nothing was pushed."
   fi
   grep -E '^ +[0-9]+ passed' "$log" >&2 || fail "no browser test ran; nothing was pushed."
