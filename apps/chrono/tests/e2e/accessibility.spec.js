@@ -22,8 +22,8 @@ const VIEWPORTS = /** @type {const} */ ([
  * @param {Page} page
  */
 async function showSessionBlocks(page) {
-  // The Timeline draws itself again every second (and remembers the scroll of its chart), so the
-  // chart is looked up again at each try instead of being held.
+  // The Timeline draws itself again on each state change and every minute (and remembers the
+  // scroll of its chart), so the chart is looked up again at each try instead of being held.
   await expect(async () => {
     const inView = await page.evaluate(() => {
       const chart = document.querySelector('[data-role="timeline-scroll"]');

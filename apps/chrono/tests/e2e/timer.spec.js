@@ -87,3 +87,35 @@ test('a hidden tab runs no clock and draws nothing, and catches up when it is vi
   await expect(elapsed).toHaveText('00:10:03');
   expect(errors).toEqual([]);
 });
+
+test('the Timeline is drawn again once a minute while the timer cards count seconds', async ({
+  page,
+}) => {
+  const { errors, elapsed } = await startFrozenTimer(page);
+  const timeWorked = page
+    .getByText('Temps travaillé', { exact: true })
+    .locator('xpath=following-sibling::div[1]');
+  const markedChart = page.locator('[data-role="timeline-scroll"][data-mark="kept"]');
+  await page.clock.runFor('00:03');
+  await expect(elapsed).toHaveText('00:00:03');
+  await expect(timeWorked).toHaveText('00:00');
+  await page.evaluate(() => {
+    document.querySelector('[data-role="timeline-scroll"]')?.setAttribute('data-mark', 'kept');
+  });
+
+  // The cards move every second, the chart stays: it shows minutes (10:00:53).
+  await page.clock.runFor('00:20');
+  await expect(elapsed).toHaveText('00:00:23');
+  await expect(markedChart).toHaveCount(1);
+
+  // The minute changed at 10:01:00 (now 10:01:53): the chart was drawn again.
+  await page.clock.runFor('01:00');
+  await expect(elapsed).toHaveText('00:01:23');
+  await expect(markedChart).toHaveCount(0);
+
+  // At 10:02:00 the timer had run 1 min 30 s: the time worked shows 00:01 (now 10:02:53).
+  await page.clock.runFor('01:00');
+  await expect(elapsed).toHaveText('00:02:23');
+  await expect(timeWorked).toHaveText('00:01');
+  expect(errors).toEqual([]);
+});

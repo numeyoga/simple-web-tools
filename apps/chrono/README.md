@@ -221,7 +221,9 @@ notifies `store.onTick`, for the running durations, in read-only tabs too. A tab
 screen uses no resources: the timer does not exist while the tab is hidden (a hidden tab draws no
 frame, so rebuilt DOM would pile up), and a hidden read-only tab does not re-read the database for
 the writer's changes. When the tab is visible again it reloads once if needed, ticks at once and
-restarts the timer; durations come from timestamps, so nothing is lost. Database writes are
+restarts the timer; durations come from timestamps, so nothing is lost. The Timeline view does not
+follow the tick second by second: only the timer cards show seconds and update their own text, the
+rest of the Timeline is drawn again when the clock minute changes. Database writes are
 batched and delayed by a few tens of milliseconds. The views (`adapters/dom/`) subscribe to the
 store and **render their whole content again** on every notification: no diff, no persistent local
 state. `lib.js` and `ui.js` give the views the DOM helpers and primitives (Button, Input, Select,
