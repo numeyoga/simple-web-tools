@@ -10,7 +10,8 @@ Public monorepo of small local-first web apps. Read [CONTRIBUTING.md](CONTRIBUTI
   every commit.
 - `npm run audit`: registry signatures and advisories in shipped dependencies.
 - `npm run test:e2e`: Playwright, per app. CI does not run it: run it locally and see it pass
-  before every push.
+  before every push. The `.githooks/pre-push` hook does it on the pushed commits; never skip it
+  with `--no-verify`.
 - `npm run <script> -w <app>` targets one app; `npm run site` builds the Pages site in `_site/`.
 
 ## Rules that are easy to miss

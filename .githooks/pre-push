@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Runs the browser tests of every app before a push: CI does not run them (see CONTRIBUTING.md).
+# Each pushed commit is tested in a temporary worktree, so uncommitted work changes nothing.
+# Enable once per clone: git config core.hooksPath .githooks
+set -euo pipefail
+
+# The refs to push come on stdin. A deletion, or a commit the remotes already have, needs no test.
+commits=()
+while read -r _ sha _ _; do
+  [[ $sha =~ ^0+$ ]] && continue
+  [[ -n $(git rev-list --max-count=1 "$sha" --not --remotes) ]] || continue
+  [[ " ${commits[*]-} " == *" $sha "* ]] || commits+=("$sha")
+done
+((${#commits[@]})) || exit 0
+
+fail() {
+  echo "pre-push: $1" >&2
+  exit 1
+}
+
+# Playwright reuses a server it finds on the port of an app: it would test another build.
+for port in 4173 4174 4175 4176 4177 4178; do
+  if curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$port/"; then
+    fail "port $port is in use; stop the preview server and push again."
+  fi
+done
+
+# The shared Playwright server when it runs, else the browser installed on this machine.
+if [[ -z ${PLAYWRIGHT_WS_ENDPOINT-} ]] &&
+  [[ $(curl -s --max-time 2 http://127.0.0.1:3000/ || true) == Running ]]; then
+  export PLAYWRIGHT_WS_ENDPOINT=ws://127.0.0.1:3000
+fi
+
+# Git sets these for a hook; they would point the commands below at the wrong worktree.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX
+
+root=$PWD
+tmp=$(mktemp -d)
+cleanup() {
+  cd "$root"
+  git worktree remove --force "$tmp/tree" 2>/dev/null || true
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+
+for sha in "${commits[@]}"; do
+  echo "pre-push: browser tests of ${sha:0:7} (about 3 minutes)" >&2
+  git worktree add --quiet --detach "$tmp/tree" "$sha"
+  cd "$tmp/tree"
+  npm ci --silent --prefer-offline >&2 || fail "npm ci failed."
+  if [[ -z ${PLAYWRIGHT_WS_ENDPOINT-} ]] &&
+    ! node -e 'process.exit(require("fs").existsSync(require("@playwright/test").chromium.executablePath()) ? 0 : 1)'; then
+    fail "no browser: start the Playwright server on port 3000, or run 'npx playwright install chromium'."
+  fi
+  log=$tmp/e2e.log
+  if ! npm run test:e2e >"$log" 2>&1; then
+    # Every app runs, so the failure may be far from the end: drop the lines of the passed tests.
+    grep -vE '^ +(✓|-) ' "$log" | head -n 150 >&2 || true
+    fail "the browser tests failed; nothing was pushed."
+  fi
+  grep -E '^ +[0-9]+ passed' "$log" >&2 || fail "no browser test ran; nothing was pushed."
+  cd "$root"
+  git worktree remove --force "$tmp/tree"
+done
