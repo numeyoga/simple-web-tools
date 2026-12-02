@@ -34,4 +34,7 @@ targeted through pull requests.
 - Development dependencies are audited by Dependabot alerts and dependency review, not by the
   `npm audit` gate. Advisories in build tools are frequent, rarely exploitable in a static
   build, and sometimes withdrawn (as `picomatch` GHSA-fc5q-39xc-vjpf was on 2026-11-18).
+- npm counts every workspace as a production dependency of the root. The tooling packages
+  (`packages/config`, `packages/test-utils`) therefore declare what they import in
+  `devDependencies`: in `dependencies`, it would enter the `npm audit --omit=dev` gate.
 - A dependency that truly needs an install script must be allowed explicitly and justified.
