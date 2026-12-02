@@ -44,6 +44,16 @@ npm run test:e2e
 Both must pass locally. CI runs the checks of `npm run verify` but **not** the browser tests, which
 take too long there: nothing else catches a broken journey before `main` is deployed.
 
+A `pre-push` hook runs the browser tests of the pushed commits, in a temporary worktree, and stops
+the push when one fails. Enable it once per clone (install scripts are disabled, so `npm install`
+cannot do it):
+
+```bash
+git config core.hooksPath .githooks
+```
+
+It needs a browser: a Playwright server on `ws://127.0.0.1:3000`, or `npx playwright install chromium`.
+
 Pull requests also run the [automated security checks](docs/decisions/0007-supply-chain-security.md):
 dependency audit and review, CodeQL and a workflow audit. A new dependency needs a license
 compatible with MIT and a reason in the app's README.
