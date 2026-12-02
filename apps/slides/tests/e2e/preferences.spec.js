@@ -108,7 +108,10 @@ test('the letter and digit shortcuts can be turned off, the navigation keys stay
   expect(await stored(page, 'slides-single-key-shortcuts')).toBe('0');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  // Focus went back to the preferences button, which Enter would press: put it on the slide.
+  // The dialog is hidden just before its `close` event, which gives the focus back to the
+  // preferences button, then removes it: wait for the removal, or that focus comes after ours.
+  await expect(page.locator('dialog.cv-modal')).toHaveCount(0);
+  // Enter would press the preferences button: put the focus on the slide.
   await slide(page).focus();
 
   await page.keyboard.press('o');

@@ -163,6 +163,8 @@ test.describe('sidebar', () => {
 
     await page.setViewportSize({ width: 1280, height: 800 });
     await expect(page.getByRole('navigation', { name: 'Navigation principale' })).toBeVisible();
+    // The browser reports the new width on its next frame: narrowing sooner would hide the change.
+    await expect(page.locator('.cv-shell')).not.toHaveAttribute('data-nav-open');
     await page.setViewportSize({ width: 800, height: 900 });
     await expect(page.getByRole('navigation', { name: 'Navigation principale' })).toBeHidden();
   });
