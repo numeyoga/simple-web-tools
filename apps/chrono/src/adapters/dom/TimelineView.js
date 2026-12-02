@@ -89,8 +89,9 @@ export function createTimelineView(store, opts) {
   let dateOffset = 0;
 
   // The page header is in three slots: the day and its figures and the rest of the page are
-  // drawn again every second, the live cards (presence and timers, decision F) keep their own
-  // node so that their buttons keep the keyboard focus.
+  // drawn again when the state changes and once a minute (they show minutes), the live cards
+  // (presence and timers, decision F) count seconds on their own node, which keeps the keyboard
+  // focus of their buttons.
   const live = createAttendanceWidget(store, { onOpenQuickAdd: opts.onOpenQuickAdd });
   const headSlot = el('div', null);
   const restSlot = el('div', { class: 'ch-view' });
@@ -1032,7 +1033,12 @@ export function createTimelineView(store, opts) {
   // Horizontal scroll of the chart, remembered per displayed day (key = start of the day).
   const scrollByDay = new Map();
 
+  // Minute of the last drawing (any drawing counts): the tick draws again only when it changes.
+  let drawnMinute = 0;
+  const currentMinute = () => Math.floor(Date.now() / 60_000);
+
   function render() {
+    drawnMinute = currentMinute();
     // Before rebuilding: remember the scroll of the chart (for the day it shows)
     // and the focused element. A container that is not displayed (scrollLeft forced to 0) is not remembered.
     const previousScroll = /** @type {HTMLElement | null} */ (
@@ -1050,8 +1056,8 @@ export function createTimelineView(store, opts) {
         ? /** @type {HTMLElement | null} */ (active.closest('[data-focus-key]'))?.dataset.focusKey
         : null;
 
-    // The view is drawn again every second: the button whose tooltip the pointer is on is
-    // remembered, and its tooltip is shown again below.
+    // The view is drawn again on a state change or a new minute: the button whose tooltip the
+    // pointer is on is remembered, and its tooltip is shown again below.
     const hoveredKey = /** @type {HTMLElement | null} */ (
       host.querySelector('.cv-tooltip-wrap:hover [data-focus-key]')
     )?.dataset.focusKey;
@@ -1251,7 +1257,8 @@ export function createTimelineView(store, opts) {
   render();
   const offState = store.onState(render);
   const offTick = store.onTick(() => {
-    if (dateOffset === 0) render();
+    // Everything but the timer cards shows minutes; a new minute also covers midnight.
+    if (dateOffset === 0 && currentMinute() !== drawnMinute) render();
   });
 
   return {
