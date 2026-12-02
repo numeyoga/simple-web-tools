@@ -217,7 +217,11 @@ writes. A rule that changes nothing returns the object it received.
 **`src/adapters`**: `createStore()` holds the state (`projects`, `todos`, `sessions`,
 `attendance`) and exposes `actions`. Each action calls a `core` rule with the current time and a
 fresh id, adopts the returned data and notifies listeners (`store.onState`). A one-second timer also
-notifies `store.onTick`, for the running durations, in read-only tabs too. Database writes are
+notifies `store.onTick`, for the running durations, in read-only tabs too. A tab that is not on
+screen uses no resources: the timer does not exist while the tab is hidden (a hidden tab draws no
+frame, so rebuilt DOM would pile up), and a hidden read-only tab does not re-read the database for
+the writer's changes. When the tab is visible again it reloads once if needed, ticks at once and
+restarts the timer; durations come from timestamps, so nothing is lost. Database writes are
 batched and delayed by a few tens of milliseconds. The views (`adapters/dom/`) subscribe to the
 store and **render their whole content again** on every notification: no diff, no persistent local
 state. `lib.js` and `ui.js` give the views the DOM helpers and primitives (Button, Input, Select,
